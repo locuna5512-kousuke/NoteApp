@@ -703,10 +703,9 @@ input[type="checkbox"] { accent-color: var(--accent); }
 @keyframes op-pop { 0% { opacity: 0; transform: scale(0); } 70% { opacity: 1; transform: scale(1.3); } 100% { opacity: 1; transform: scale(1); } }
 @keyframes op-letter { 0% { opacity: 0; transform: translateY(18px) scale(.6); } 100% { opacity: 1; transform: none; } }
 @keyframes op-fade { from { opacity: 0; } to { opacity: 1; } }
-/* オープニングの間はログイン画面を隠し、終わったらふわっと出す */
-body.with-opening .login { opacity: 0; }
-body.revealed .login { opacity: 1; transition: opacity .7s ease .1s; }
-body.revealed .login-art .cat { animation: op-fade .8s ease .2s both; }
+/* オープニングのあと、ホーム (アプリ) やログイン画面をふわっと出す */
+body.revealed .app { animation: op-fade .7s ease both; }
+.login { animation: op-fade .6s ease both; }
 
 /* =========================================================
    レスポンシブ
@@ -724,7 +723,7 @@ body.revealed .login-art .cat { animation: op-fade .8s ease .2s both; }
 /* スマホ: サイドバーは引き出し、下のタブで画面を切り替える */
 @media (max-width: 860px) {
   body { font-size: 15px; }
-  .app { display: block; height: auto; min-height: 100dvh; overflow: visible; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .app { display: block; height: auto; min-height: 100dvh; overflow: visible; overflow-x: clip; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
   .view { overflow: visible; }
   .side {
     position: fixed; inset: 0 auto 0 0; z-index: 35; width: min(300px, 86vw);

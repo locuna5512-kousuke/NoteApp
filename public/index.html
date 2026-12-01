@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>AIといっしょ</title>
-  <!-- 最初はログイン画面 (オープニング付き) から。ログイン中か、このタブでゲストを選んだときだけアプリを開く。
-       画面がちらつかないよう、ほかを読み込む前に確かめる (ログインの記録は Supabase が localStorage に置く sb-…-auth-token) -->
+  <!-- 開くたびにオープニングを流し、終わったらホームへ。ログイン中でも、このタブでゲストを選んでもいなければ、
+       オープニングのあとログイン画面へ移す (ログインの記録は Supabase が localStorage に置く sb-…-auth-token) -->
   <script>
     try {
       var guest = sessionStorage.getItem('noteapp.guest') === '1';
       var authed = Object.keys(localStorage).some(function (k) { return /^sb-.+-auth-token$/.test(k); });
-      if (!guest && !authed) location.replace('login.html');
+      if (!guest && !authed) window.openingRedirect = 'login.html';
     } catch (e) { /* 記録を読めないときは、そのままアプリを開く */ }
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,6 +19,8 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <!-- オープニング (開くたびに毎回。クリック・キーでスキップ) -->
+  <script src="opening.js" data-play></script>
 
   <!-- 線のアイコン (ここで1回だけ定義し、<use href="#i-…"> で使い回す) -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">

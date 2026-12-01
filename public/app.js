@@ -25,12 +25,14 @@ const SEARCH_LIMIT = 50;
 
 // ログイン中なら、Supabase の内容を localStorage に写してから画面を作る
 const cloudStatus = await cloud.start(STORAGE_KEY);
-// ログインしていなくて、このタブでゲストも選んでいなければ、ログイン画面から始める
+// ログインしていなくて、このタブでゲストも選んでいなければ、オープニングのあとログイン画面へ
 // (index.html の先頭でも確かめているが、ログインの期限切れなどはここで分かる)
 if (cloudStatus === 'guest') {
   let guest = true;
   try { guest = sessionStorage.getItem('noteapp.guest') === '1'; } catch { /* 読めなければそのまま使う */ }
   if (!guest) {
+    window.openingRedirect = 'login.html'; // まだ流れていれば、終わったときに移る (opening.js)
+    await window.openingDone;              // もう終わっていれば、ここで移る
     location.replace('login.html');
     await new Promise(() => {}); // 移るまで、ここで止めておく
   }
@@ -1316,4 +1318,6 @@ function toast(msg) {
 }
 
 renderAccount();
+// 開いたら、いつもホームから (オープニングの下で先に作っておき、終わったら見える)
+history.replaceState(null, '', '#/home');
 render();
