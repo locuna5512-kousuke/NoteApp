@@ -15,6 +15,7 @@
 import * as ai from './ai/index.js';
 import { showThinking, streamInto } from './components/AiOutput.js';
 import * as cloud from './cloud.js';
+import { createEditor, renderMarkdown } from './editor.js';
 
 const STORAGE_KEY = 'noteapp.v2';
 const OLD_STORAGE_KEY = 'noteapp.v1';
@@ -167,39 +168,12 @@ function colorOf(subjectId) {
 
 // Markdown の記号を外した文 (抜粋・検索用)
 const plain = (md) => md.replace(/```[\s\S]*?```/g, ' ').replace(/^#{1,6}\s+/gm, '').replace(/^\s*(?:[-*]|\d+\.)\s+(?:\[[ x]\]\s+)?/gm, '')
-  .replace(/^>\s?/gm, '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\s*\n\s*/g, ' ').trim();
+  .replace(/^>\s?/gm, '').replace(/^\|?[\s:|-]+\|?$/gm, '').replace(/\|/g, ' ')
+  .replace(/\*\*(.+?)\*\*/g, '$1').replace(/~~(.+?)~~/g, '$1').replace(/\*(.+?)\*/g, '$1').replace(/`([^`]+)`/g, '$1')
+  .replace(/\s*\n\s*/g, ' ').trim();
 
-// ---------- Markdown → HTML (見出し・箇条書き・番号・引用・コード・太字) ----------
-function inline(s) {
-  return esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-}
-function renderMarkdown(src) {
-  const out = [];
-  let list = null, para = [], code = null;
-  const flushPara = () => { if (para.length) { out.push(`<p>${para.join('<br>')}</p>`); para = []; } };
-  const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
-  for (const line of src.split('\n')) {
-    if (code) {
-      if (line.startsWith('```')) { out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`); code = null; } else code.push(line);
-      continue;
-    }
-    let m;
-    if (line.startsWith('```')) { flushPara(); closeList(); code = []; }
-    else if ((m = line.match(/^(#{1,3})\s+(.*)$/))) { flushPara(); closeList(); const lv = m[1].length + 1; out.push(`<h${lv}>${inline(m[2])}</h${lv}>`); }
-    else if ((m = line.match(/^\s*(?:[-*]|(\d+)\.)\s+(.*)$/))) {
-      flushPara();
-      const type = m[1] ? 'ol' : 'ul';
-      if (list !== type) { closeList(); out.push(`<${type}>`); list = type; }
-      out.push(`<li>${inline(m[2].replace(/^\[[ x]\]\s+/, ''))}</li>`);
-    }
-    else if ((m = line.match(/^>\s?(.*)$/))) { flushPara(); closeList(); out.push(`<blockquote>${inline(m[1])}</blockquote>`); }
-    else if (!line.trim()) { flushPara(); closeList(); }
-    else { closeList(); para.push(inline(line)); }
-  }
-  if (code) out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
-  flushPara(); closeList();
-  return out.join('\n') || '<p class="empty">まだ何も書かれていません</p>';
-}
+// 本文の見た目 (エディタで書いた HTML。無ければ Markdown から作る)
+const htmlOf = (note) => note.html || renderMarkdown(note.body || '');
 
 // ---------- 復習 ----------
 // 今日の復習に出すノート (復習日が今日まで、または今日すでに答えたもの)。科目順
@@ -425,7 +399,6 @@ function renderHome() {
 // ノート編集
 // =========================================================
 let saveTimer = null;
-let lastSavedAt = null;
 
 function renderNote(r) {
   const note = r.id ? findNote(r.id) : null;
@@ -460,23 +433,14 @@ function editorHtml(note) {
       <button class="icon-btn" type="button" id="noteMore" aria-label="ノートのメニュー" aria-haspopup="menu">${icon('more')}</button>
     </div>
     <input class="title-input" id="titleInput" type="text" maxlength="100" placeholder="タイトル" aria-label="ノートのタイトル" value="${esc(note.title)}">
-    <div class="panes">
-      <div class="card pane">
-        <label class="pane-label" for="mdInput">Markdown</label>
-        <textarea class="md-input" id="mdInput" maxlength="${MAX_CHARS}" spellcheck="false"
-          placeholder="## 見出し&#10;- 箇条書き&#10;- **用語**: 説明（太字の用語は確認問題に使われます）">${esc(note.body)}</textarea>
-        <p class="pane-foot" id="charCount"></p>
-      </div>
-      <div class="card pane preview">
-        <p class="pane-label">プレビュー</p>
-        <div class="md" id="preview"></div>
-      </div>
+    <div class="card paper">
+      <div id="rteHost"></div>
+      <p class="pane-foot" id="charCount"></p>
     </div>
   </section>`;
 }
 
 function bindEditor(note) {
-  const md = $('#mdInput');
   const title = $('#titleInput');
   const chip = $('#saveChip');
   const showSaved = () => {
@@ -484,19 +448,30 @@ function bindEditor(note) {
     chip.className = 'chip chip-saved';
     chip.innerHTML = `${icon('check')}自動保存済み · ${hhmm(t)} · 版 ${note.version || 1}`;
   };
-  const count = () => {
+  const count = (md) => {
     const c = $('#charCount');
-    c.textContent = `${md.value.length.toLocaleString()} / ${MAX_CHARS.toLocaleString()} 文字`;
-    c.classList.toggle('over', md.value.length >= MAX_CHARS);
+    c.textContent = `${md.length.toLocaleString()} / ${MAX_CHARS.toLocaleString()} 文字`;
+    c.classList.toggle('over', md.length > MAX_CHARS);
   };
-  const preview = () => { $('#preview').innerHTML = renderMarkdown(md.value); };
+  let dirty = false; // 開いただけでは保存しない (更新日時や版が変わらないように)
   const commit = () => {
     clearTimeout(saveTimer);
     saveTimer = null;
-    if (note.body === md.value && note.title === title.value.trim()) return;
-    note.body = md.value;
+    if (!dirty) return;
+    dirty = false;
+    const html = ed.html();
+    const body = ed.markdown();
+    count(body);
+    if (note.html === html && note.body === body && note.title === title.value.trim()) return;
+    if (body.length > MAX_CHARS) {
+      dirty = true;
+      chip.className = 'chip chip-error';
+      chip.textContent = `${MAX_CHARS.toLocaleString()}文字を超えています。減らすと保存されます`;
+      return;
+    }
+    note.html = html;
+    note.body = body;
     note.title = title.value.trim();
-    delete note.html; // 以前のリッチテキストの見た目は使わない (本文は body が正)
     note.updated = today();
     note.updatedAt = new Date().toISOString();
     note.version = (note.version || 1) + 1;
@@ -506,25 +481,28 @@ function bindEditor(note) {
     if (small) small.textContent = `${when(note)}${note.review ? ' · 復習中' : ''}`;
   };
   const changed = () => {
+    dirty = true;
     chip.className = 'chip chip-saving';
     chip.textContent = '保存中…';
     clearTimeout(saveTimer);
     saveTimer = setTimeout(commit, 700);
   };
-  preview(); count(); showSaved();
-  md.addEventListener('input', () => { preview(); count(); changed(); });
+  // 本文: 書いたその場で見た目になるエディタ (Markdown の書き方にも反応する)
+  const ed = createEditor($('#rteHost'), {
+    html: htmlOf(note),
+    placeholder: '書き始めましょう。「## 」で見出し、「- 」で箇条書き、**用語** で太字（太字の用語は確認問題に使われます）',
+    onChange: changed,
+    toast,
+    askText: ({ title: t, label }) => askName({ title: t, label, ok: '付ける' }),
+  });
+  count(note.body || '');
+  showSaved();
   title.addEventListener('input', () => {
     const b = document.querySelector(`[data-title-of="${note.id}"]`);
     if (b) b.textContent = title.value.trim() || '無題のノート';
     changed();
   });
-  title.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); md.focus(); } });
-  // Tab で字下げ (箇条書きを入れ子にしやすくする)
-  md.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab' || e.isComposing) return;
-    e.preventDefault();
-    document.execCommand('insertText', false, '  ');
-  });
+  title.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ed.focus(); } });
   $('#reviewToggle').addEventListener('change', (e) => {
     if (e.target.checked) note.review = { stage: 0, due: addDays(today(), 1), last: null };
     else delete note.review;
@@ -538,9 +516,8 @@ function bindEditor(note) {
     null,
     ['trash', 'ゴミ箱へ移動', () => trashNote(note.id), 'danger'],
   ]));
-  cleanup = commit;
+  cleanup = () => { commit(); ed.destroy(); };
   if (focusTitleOnce) { focusTitleOnce = false; title.focus(); }
-  lastSavedAt = note.updatedAt;
 }
 let focusTitleOnce = false;
 addEventListener('pagehide', () => cleanup?.());
@@ -578,7 +555,7 @@ function renderAi(r) {
       <div class="crumbs"><a class="link-btn" href="#/note/${note.id}">${icon('back')}編集に戻る</a>
         <span>${pathOf(note).map(esc).join('<span class="sep"> › </span>')}</span></div>
       <h1 class="page-title">${esc(note.title || '無題のノート')}</h1>
-      <article class="card read-card md">${renderMarkdown(note.body)}</article>
+      <article class="card read-card rte">${htmlOf(note) || '<p class="empty">まだ何も書かれていません</p>'}</article>
     </section>
     <aside class="ai-side" aria-label="AIに聞く">
       <div class="ai-side-head"><h2>${icon('sparkle')}AIに聞く</h2>${ai.isDemo ? '<span class="chip chip-demo">デモ出力です</span>' : ''}</div>
@@ -1167,7 +1144,9 @@ $('#photoAdd').addEventListener('click', () => {
   $('#photoDialog').close();
   if (!note || !picked.length) return;
   cleanup?.(); cleanup = null;
-  note.body = `${note.body.replace(/\s+$/, '')}\n\n## 写真から取り込み\n${picked.map((w) => `- **${w.term}**: ${w.desc}`).join('\n')}\n`.replace(/^\n+/, '');
+  const add = `## 写真から取り込み\n${picked.map((w) => `- **${w.term}**: ${w.desc}`).join('\n')}`;
+  note.html = htmlOf(note) + renderMarkdown(add);
+  note.body = `${note.body.replace(/\s+$/, '')}\n\n${add}`.replace(/^\n+/, '');
   note.updated = today();
   note.updatedAt = new Date().toISOString();
   note.version = (note.version || 1) + 1;
