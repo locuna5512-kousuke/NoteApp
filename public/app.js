@@ -768,13 +768,13 @@ function renderReview() {
       </div>`;
   }
 
-  view.innerHTML = `<div class="deco"></div><div class="page">
+  view.innerHTML = `<div class="deco"></div><div class="page${list.length ? '' : ' page-wide'}">
     <div class="review-head">
       <div><h1 class="page-title">今日の復習</h1><p class="page-sub">${jpDate()} · 復習日が今日までのノートを科目順に表示</p></div>
       ${list.length ? `<div class="review-progress"><div class="bar"><i style="width:${(done / list.length) * 100}%"></i></div><b class="num">${done}/${list.length}</b></div>` : ''}
     </div>
-    <div class="review-grid">
-      <div class="rv-list">${list.map((n) => `<button class="rv-item${isDoneToday(n) ? ' is-done' : ''}" type="button" data-pick="${n.id}" style="${colorOf(n.subjectId)}" ${n.id === cur?.id ? 'aria-current="true"' : ''}>
+    <div class="review-grid${list.length ? '' : ' is-empty'}">
+      <div class="rv-list"${list.length ? '' : ' hidden'}>${list.map((n) => `<button class="rv-item${isDoneToday(n) ? ' is-done' : ''}" type="button" data-pick="${n.id}" style="${colorOf(n.subjectId)}" ${n.id === cur?.id ? 'aria-current="true"' : ''}>
         <i class="dot"></i><span><b>${esc(n.title || '無題のノート')}</b><small>${esc(pathOf(n)[0])}</small></span>
         ${n.id === cur?.id ? '<em>いま</em>' : isDoneToday(n) ? `<em>${icon('check')}</em>` : ''}</button>`).join('')}</div>
       <div>${card}</div>
