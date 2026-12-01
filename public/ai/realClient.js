@@ -5,7 +5,7 @@ import { AiError } from './types.js';
 export const isDemo = false;
 
 // 画面の機能名 → サーバーの仕事名
-const TASK = { summary: 'summarize', quiz: 'quiz', check: 'check', photo: 'photo' };
+const TASK = { summary: 'summarize', quiz: 'quiz', check: 'check', photo: 'photo', photoNote: 'photo_note' };
 
 // サーバーの error → 画面に出す失敗の種類
 const KIND = { rate_limited: 'rate_limit', network: 'network', timeout: 'network', unavailable: 'network' };

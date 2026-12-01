@@ -106,6 +106,35 @@ ${note}`,
       required: ['transcript', 'words'],
     },
   }),
+
+  // 手書きノートの写真を書き起こし、アプリのノートの形 (Markdown) にまとめる。
+  // photo と同じく精度優先 (deep)。まず書き起こし (transcript)、それをもとに整える 2段階。
+  // (transcript → title → markdown の順に出力される = アルファベット順。並びを変えないこと)
+  photo_note: ({ image, mime }) => ({
+    image: { inlineData: { mimeType: mime, data: image } },
+    deep: true,
+    prompt: `この写真は学生の手書きノート (板書の写しやプリントへの書き込みを含む) です。
+学習アプリのノートとして読み返しやすいように、内容をまとめてください。
+
+手順:
+1. transcript: 写真に書かれている文字を、上から順にできるだけ正確に書き起こす。
+   - 見出し・箇条書き・矢印 (→)・表・囲み・下線・色ペンで強調された語もすべて拾う
+   - 傾き・影・崩し字があっても、前後の文脈と学習分野の用語として自然な読みを選ぶ
+   - どうしても読めない文字は [?] と書く
+2. title: ノート全体のタイトル (20文字以内)。写真に大見出しがあればそれを使う
+3. markdown: transcript をもとに、次の書き方でノートにまとめる
+   - まとまりごとに「## 見出し」を付ける (写真の見出しを使う。無ければ内容から短く付ける)
+   - 用語と説明の組は「- **用語**: 説明」の1行にする (説明は写真の文を1〜2文に整える)
+   - それ以外の大事な点は「- 」の箇条書きにする。手順や順番があるものは「1. 」の番号付きにする
+   - 表は「| 列 | 列 |」の表にする。補足や覚え方は「> 」の引用にする
+   - 写真に無いことは書き足さない。読めなかった部分は [?] のまま残す
+   - タイトルは markdown に入れない`,
+    schema: {
+      type: 'OBJECT',
+      properties: { transcript: { type: 'STRING' }, title: { type: 'STRING' }, markdown: { type: 'STRING' } },
+      required: ['transcript', 'title', 'markdown'],
+    },
+  }),
 };
 
 // 今日の呼び出し回数を1つ増やす。上限を超えていたら false (サーバーを起動している間だけ数える)
@@ -156,7 +185,7 @@ export async function POST(request) {
     image: String(body.image ?? ''),
     mime: String(body.mime ?? ''),
   };
-  if (body.task === 'photo') {
+  if (body.task === 'photo' || body.task === 'photo_note') {
     // 写真は種類・大きさ・中身が base64 の文字だけかを確かめる
     if (!IMAGE_TYPES.includes(input.mime)) return json({ error: 'bad_image' }, 400);
     if (!input.image || input.image.length > MAX_IMAGE) return json({ error: 'too_large' }, 413);

@@ -3,7 +3,7 @@
 //   (別のモデルで作るとき: GEMINI_MODEL を一時的に上書きして実行する)
 // - 入力は、アプリの初期データ「ネットワークの基礎」のノート (デモで最初に開くノート)
 // - 同じ機能を2回ずつ動かし、デモでは順番に返す (毎回同じ文にならないように)
-// - Gemini を 7 回呼ぶ (要約2・テスト2・説明チェック2・写真1)
+// - Gemini を 8 回呼ぶ (要約2・テスト2・説明チェック2・写真1・写真からノート1)
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -51,6 +51,10 @@ const samples = {
   photo: {
     input: 'scripts/sample-photo.jpg (OSI参照モデルと伝送制御の手書き風ノート)',
     outputs: [await run('photo', { image, mime: 'image/jpeg' })].map(({ transcript, ...rest }) => rest),
+  },
+  photoNote: {
+    input: 'scripts/sample-photo.jpg (OSI参照モデルと伝送制御の手書き風ノート)',
+    outputs: [await run('photo_note', { image, mime: 'image/jpeg' })].map(({ transcript, ...rest }) => rest),
   },
 };
 

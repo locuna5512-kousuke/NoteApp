@@ -535,6 +535,7 @@ const AI_CONFIRM = {
   quiz: { title: 'AIで確認問題を作りますか？', text: 'ノートの内容から、確認問題を15問作ります。5・10・15問から選んで解けます。', ok: '作成する' },
   summary: { title: 'AIで要約しますか？', text: 'ノートの内容を3〜5行にまとめます。', ok: '要約する' },
   photo: { title: 'この写真から用語を読み取りますか？', text: '写真から用語と説明を読み取ります。1〜2分かかることがあります。', ok: '読み取る' },
+  photoNote: { title: 'この写真をノートにまとめますか？', text: '写真の文字を読み取り、見出し・箇条書き・用語の形にまとめます。1〜2分かかることがあります。', ok: 'まとめる' },
 };
 function confirmAi(kind) {
   const c = AI_CONFIRM[kind];
@@ -544,7 +545,7 @@ function confirmAi(kind) {
   $('#aiConfirmOk').textContent = c.ok;
   $('#aiConfirmNote').textContent = ai.isDemo
     ? 'デモ版のため、用意したサンプルの出力が表示されます。'
-    : (kind === 'photo' ? '写真' : 'ノートの内容') + 'がAIに送られます。AIを使える回数には1日の上限があります。';
+    : (kind.startsWith('photo') ? '写真' : 'ノートの内容') + 'がAIに送られます。AIを使える回数には1日の上限があります。';
   return ask(d, $('#aiConfirmOk')).then((v) => v === 'ok');
 }
 
@@ -562,9 +563,10 @@ function renderAi(r) {
       <div class="seg" role="tablist">
         <button type="button" role="tab" data-tab="summary" aria-selected="${aiTab === 'summary'}">要約</button>
         <button type="button" role="tab" data-tab="quiz" aria-selected="${aiTab === 'quiz'}">確認問題</button>
+        <button type="button" role="tab" data-tab="photo" aria-selected="${aiTab === 'photo'}">写真から</button>
       </div>
       <div class="ai-body" id="aiBody" aria-live="polite"></div>
-      <p class="ai-foot">ノートを書き換えるまでは、同じ結果を再利用します</p>
+      <p class="ai-foot" id="aiFoot"></p>
     </aside>
   </div>`;
   view.querySelector('.seg').addEventListener('click', (e) => {
@@ -581,9 +583,99 @@ function renderAi(r) {
 function showAiTab(note) {
   const run = ++aiRun;
   const body = $('#aiBody');
-  if (!note.body.trim()) { body.innerHTML = '<div class="ai-intro">ノートに内容を書くと、AI が要約や確認問題を作れます。</div>'; return; }
+  $('#aiFoot').textContent = aiTab === 'photo'
+    ? '写真は読み取りにだけ使い、アプリには保存しません'
+    : 'ノートを書き換えるまでは、同じ結果を再利用します';
+  if (aiTab === 'photo') { showPhotoNote(note, body, run); return; } // 空のノートでも使える
+  if (!note.body.trim()) { body.innerHTML = '<div class="ai-intro">ノートに内容を書くと、AI が要約や確認問題を作れます。「写真から」なら、筆記したノートの写真からまとめられます。</div>'; return; }
   if (aiTab === 'summary') showSummary(note, body, run);
   else showQuiz(note, body, run);
+}
+
+// --- 写真から (筆記したノートの写真 → 文字を読み取って、このアプリのノートの形にまとめる) ---
+let photoDraft = null; // { noteId, title, markdown } まとめた結果 (タブを切り替えても残す)
+function showPhotoNote(note, body, run) {
+  if (photoDraft?.noteId === note.id) { showPhotoDraft(note, body, run); return; }
+  body.innerHTML = `<div class="ai-intro">
+      <p>筆記したノートの写真を撮ると、AI が文字を読み取って、見出し・箇条書き・<b>用語</b>の形にまとめます。</p>
+      <div class="photo-pick">
+        <label class="btn btn-primary btn-lg">${icon('photo')}写真を撮る<input type="file" accept="image/*" capture="environment" hidden data-photo></label>
+        <label class="btn btn-lg">写真を選ぶ<input type="file" accept="image/*" hidden data-photo></label>
+      </div>
+      <p class="hint">明るい場所で、ノート1ページが画面いっぱいに入るように撮ると、よく読み取れます。</p>
+    </div>`;
+  body.querySelectorAll('[data-photo]').forEach((input) => input.addEventListener('change', () => {
+    const file = input.files[0];
+    input.value = '';
+    if (file) readPhotoNote(note, body, run, file);
+  }));
+}
+async function readPhotoNote(note, body, run, file) {
+  if (!(await confirmAi('photoNote')) || run !== aiRun) return;
+  const url = URL.createObjectURL(file);
+  body.innerHTML = `<img class="photo-thumb" src="${url}" alt="選んだ写真"><p class="loading" id="photoWait"></p>`;
+  const t0 = Date.now();
+  const tick = () => {
+    const el = $('#photoWait');
+    if (el) el.textContent = `考え中… 写真を読み取ってまとめています ${Math.round((Date.now() - t0) / 1000)}秒（1〜2分かかることがあります）`;
+  };
+  tick();
+  const timer = setInterval(tick, 1000);
+  let r = null, failure = null;
+  try {
+    let image;
+    try { image = await shrinkPhoto(file); } catch { throw new ai.AiError('unknown', 'bad_image'); }
+    r = await ai.generate({ feature: 'photoNote', input: { image, mime: 'image/jpeg' } });
+  } catch (e) { failure = e; } finally { clearInterval(timer); URL.revokeObjectURL(url); }
+  if (run !== aiRun) return;
+  const markdown = String(r?.data?.markdown || '').trim();
+  if (failure || !markdown) {
+    const msg = failure ? (PHOTO_ERRORS[failure.code] || aiErrorText(failure))
+      : (r?.data?.message || '文字を読み取れませんでした。明るい場所で、ノートが画面いっぱいになるように撮り直してください');
+    body.innerHTML = `<p class="ai-error">${esc(msg)}</p><button class="btn" type="button" id="photoRetry">別の写真を選ぶ</button>`;
+    $('#photoRetry').addEventListener('click', () => showPhotoNote(note, body, run));
+    return;
+  }
+  photoDraft = { noteId: note.id, title: String(r.data.title || '').trim().slice(0, 100), markdown };
+  showPhotoDraft(note, body, run);
+}
+// まとめた結果を見せて、このノートに足すか、新しいノートにするかを選んでもらう
+function showPhotoDraft(note, body, run) {
+  const d = photoDraft;
+  body.innerHTML = `<div class="photo-draft">
+    <p class="q-label">まとめた結果（タイトルは直せます）</p>
+    <input class="input" id="draftTitle" type="text" maxlength="100" value="${esc(d.title)}" aria-label="まとめたノートのタイトル" placeholder="タイトル">
+    <div class="card rte photo-out">${renderMarkdown(d.markdown)}</div>
+    <div class="judge">
+      <button class="btn" type="button" data-act="append">このノートに追加</button>
+      <button class="btn btn-primary" type="button" data-act="new">新しいノートにする</button>
+    </div>
+    <button class="link-btn" type="button" data-act="retry">別の写真でやり直す</button></div>`;
+  $('#draftTitle').addEventListener('input', (e) => { d.title = e.target.value; });
+  $('.photo-draft', body).addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b || run !== aiRun) return;
+    const title = d.title.trim();
+    photoDraft = null;
+    if (b.dataset.act === 'retry') { showPhotoNote(note, body, run); return; }
+    const now = new Date().toISOString();
+    if (b.dataset.act === 'append') {
+      note.html = (htmlOf(note) || '') + renderMarkdown(d.markdown);
+      note.body = (note.body.trim() ? `${note.body.replace(/\s+$/, '')}\n\n` : '') + d.markdown;
+      if (!note.title.trim()) note.title = title;
+      Object.assign(note, { updated: today(), updatedAt: now, version: (note.version || 1) + 1 });
+      save();
+      toast('写真の内容をこのノートに追加しました');
+      go(`#/note/${note.id}`);
+    } else {
+      const n = { id: uid('n'), subjectId: note.subjectId, unitId: note.unitId || null, title, body: d.markdown,
+        html: renderMarkdown(d.markdown), updated: today(), updatedAt: now, version: 1 };
+      state.notes.push(n);
+      save();
+      toast('写真から新しいノートを作りました');
+      go(`#/note/${n.id}`);
+    }
+  });
 }
 
 // --- 要約 ---

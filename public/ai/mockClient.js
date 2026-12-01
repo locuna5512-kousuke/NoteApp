@@ -29,6 +29,7 @@ const EMPTY = {
   quiz: { questions: [], message: NO_SAMPLE },
   check: { score: 0, hit: [], miss: [], comment: NO_SAMPLE },
   photo: { words: [], message: NO_SAMPLE },
+  photoNote: { title: '', markdown: '', message: NO_SAMPLE },
 };
 
 export async function generate({ feature }) {
