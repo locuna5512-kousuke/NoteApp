@@ -24,7 +24,17 @@ const MAX_CHARS = 100_000;           // 1ノートの文字数の上限
 const SEARCH_LIMIT = 50;
 
 // ログイン中なら、Supabase の内容を localStorage に写してから画面を作る
-await cloud.start(STORAGE_KEY);
+const cloudStatus = await cloud.start(STORAGE_KEY);
+// ログインしていなくて、このタブでゲストも選んでいなければ、ログイン画面から始める
+// (index.html の先頭でも確かめているが、ログインの期限切れなどはここで分かる)
+if (cloudStatus === 'guest') {
+  let guest = true;
+  try { guest = sessionStorage.getItem('noteapp.guest') === '1'; } catch { /* 読めなければそのまま使う */ }
+  if (!guest) {
+    location.replace('login.html');
+    await new Promise(() => {}); // 移るまで、ここで止めておく
+  }
+}
 
 // ---------- 日付 ----------
 const pad = (n) => String(n).padStart(2, '0');

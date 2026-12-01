@@ -16,21 +16,27 @@
       <svg class="i book" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 6.5 4.5 3 5v13c3.5-.5 7 0 9 1.5 2-1.5 5.5-2 9-1.5V5c-3.5-.5-7 0-9 1.5z M12 6.5v13"/><path d="M18.5 2.2v1.6 M17.7 3h1.6" stroke-width=".9"/></svg>
       <h1>AIといっしょ</h1>
       <p>PC で書いて、スマホで復習。<br>科目 › 単元 › ノートで、授業をすっきり整理。</p>
-      <svg class="cat" viewBox="0 0 200 130" aria-hidden="true">
-        <g fill="none" stroke="#5b4a72" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M18 8v10 M13 13h10" stroke="#b9a8d6" stroke-width="1.6"/>
-          <path d="M176 30v8 M172 34h8" stroke="#b9a8d6" stroke-width="1.6"/>
-          <rect x="22" y="104" width="134" height="22" rx="4" fill="#a8b89a"/>
-          <path d="M30 115h112" stroke="#eef2e8" stroke-width="3"/>
-          <rect x="34" y="84" width="120" height="21" rx="4" fill="#bfb0dc"/>
-          <path d="M42 94h100" stroke="#f3eefb" stroke-width="3"/>
-          <path d="M50 84c-4-22 8-38 30-42l4-14 12 12c10-1 22 0 30 4l12-12 2 16c10 8 12 24 8 36z" fill="#fff"/>
-          <path d="M140 76c12 0 18-8 16-16" />
-          <path d="M72 62c3 3 7 3 10 0 M100 62c3 3 7 3 10 0"/>
-          <path d="M88 70l3 2 3-2"/>
+      <!-- 本の上で眠るねこ。耳・しっぽ・目・からだを別々に動かせるように分けて描く (動きは styles.css) -->
+      <svg class="cat" viewBox="0 0 200 140" aria-hidden="true" fill="none" stroke="#5b4a72" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path class="spark s1" d="M28 30v12 M22 36h12" stroke="#b9a8d6" stroke-width="1.8"/>
+        <path class="spark s2" d="M176 50v10 M171 55h10" stroke="#b9a8d6" stroke-width="1.8"/>
+        <path class="spark s3" d="M156 14v8 M152 18h8" stroke="#b9a8d6" stroke-width="1.6"/>
+        <g class="zzz" fill="#9d8cc0" stroke="none" font-family="Georgia, serif" font-weight="700">
+          <text x="134" y="44" font-size="13">z</text><text x="146" y="30" font-size="16">z</text>
         </g>
-        <ellipse cx="68" cy="72" rx="6" ry="3.5" fill="#f2c4cc" opacity=".8"/>
-        <ellipse cx="116" cy="72" rx="6" ry="3.5" fill="#f2c4cc" opacity=".8"/>
+        <g class="book book-b"><rect x="26" y="112" width="142" height="22" rx="5" fill="#a8b89a"/><path d="M36 123h118" stroke="#eef2e8" stroke-width="3"/></g>
+        <g class="book book-t"><rect x="38" y="91" width="124" height="22" rx="5" fill="#bfb0dc"/><path d="M48 102h104" stroke="#f3eefb" stroke-width="3"/></g>
+        <g class="kitty">
+          <path class="tail" d="M136 88c14 2 24-6 22-19"/>
+          <path class="ear ear-l" d="M60 60 64 34 84 49z" fill="#fff"/>
+          <path class="ear ear-r" d="M106 47 124 32 132 58z" fill="#fff"/>
+          <path class="body" d="M50 92c-6-29 12-47 45-48 32-1 50 19 45 48z" fill="#fff"/>
+          <path class="eyes-closed" d="M71 71c3 3 7 3 10 0 M105 71c3 3 7 3 10 0"/>
+          <g class="eyes-open" fill="#5b4a72" stroke="none"><ellipse cx="76" cy="70" rx="2.8" ry="3.6"/><ellipse cx="110" cy="70" rx="2.8" ry="3.6"/></g>
+          <path d="M90 78l3 2 3-2"/>
+          <ellipse cx="68" cy="79" rx="6" ry="3.5" fill="#f2c4cc" stroke="none" opacity=".85"/>
+          <ellipse cx="118" cy="79" rx="6" ry="3.5" fill="#f2c4cc" stroke="none" opacity=".85"/>
+        </g>
       </svg>
     </section>
 
@@ -60,11 +66,70 @@
 
         <div class="login-links">
           <button type="button" id="modeBtn">はじめての方は新規登録</button>
-          <a href="index.html">ゲストとして使ってみる（この端末だけに保存）</a>
+          <a href="index.html" id="guestLink">ゲストとして使ってみる（この端末だけに保存）</a>
         </div>
       </form>
     </section>
   </div>
+
+  <!-- オープニング: 本が落ちてきて、ねこが飛び乗って眠り、目を覚ます → タイトル → ログイン画面へ -->
+  <div class="opening" id="opening" hidden>
+    <div class="op-stage">
+      <div class="op-art"></div>
+      <p class="op-title" aria-label="AIといっしょ"></p>
+      <p class="op-sub">PC で書いて、スマホで復習。</p>
+    </div>
+    <button class="op-skip" type="button">スキップ</button>
+  </div>
+
+  <!-- オープニングとゲストの印は、Supabase の読み込みを待たずにすぐ動かす (ふつうの script) -->
+  <script>
+    (function () {
+      var SEEN = 'noteapp.opening';
+      // ゲストを選んだら、このタブを閉じるまではログイン画面に戻さない
+      document.getElementById('guestLink').addEventListener('click', function () {
+        try { sessionStorage.setItem('noteapp.guest', '1'); } catch (e) { /* 覚えられなくても進める */ }
+      });
+
+      var op = document.getElementById('opening');
+      var seen = false;
+      try { seen = sessionStorage.getItem(SEEN) === '1'; } catch (e) { seen = true; }
+      var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (seen || calm) { window.openingDone = Promise.resolve(); return; }
+      try { sessionStorage.setItem(SEEN, '1'); } catch (e) { /* 同上 */ }
+
+      // ログイン画面のねこを写して、オープニング用に大きく出す
+      var cat = document.querySelector('.login-art .cat').cloneNode(true);
+      op.querySelector('.op-art').appendChild(cat);
+      var title = op.querySelector('.op-title');
+      Array.from('AIといっしょ').forEach(function (ch, i) {
+        var s = document.createElement('span');
+        s.textContent = ch;
+        s.setAttribute('aria-hidden', 'true');
+        s.style.setProperty('--i', i);
+        title.appendChild(s);
+      });
+      document.body.classList.add('with-opening');
+      op.hidden = false;
+
+      var timers = [];
+      var finish;
+      window.openingDone = new Promise(function (resolve) { finish = resolve; });
+      var ended = false;
+      function end() {
+        if (ended) return;
+        ended = true;
+        timers.forEach(clearTimeout);
+        op.classList.add('leaving');
+        document.body.classList.add('revealed');
+        setTimeout(function () { op.remove(); document.body.classList.remove('with-opening'); finish(); }, 650);
+      }
+      timers.push(setTimeout(function () { cat.classList.add('awake'); }, 2300)); // 目を覚ます
+      timers.push(setTimeout(end, 4300));
+      op.addEventListener('click', end);
+      document.addEventListener('keydown', function onKey() { document.removeEventListener('keydown', onKey); end(); });
+    })();
+  </script>
 
   <script type="module">
     import * as cloud from './cloud.js';
@@ -105,11 +170,14 @@
     $('#modeBtn').addEventListener('click', () => setMode(mode === 'signin' ? 'signup' : 'signin'));
 
     const controls = () => document.querySelectorAll('#loginForm input, #loginForm button');
+    const userNow = cloud.supabase ? cloud.currentUser() : Promise.resolve(null);
+    await window.openingDone; // オープニングが終わるまで待つ
     if (!cloud.supabase) {
-      // Supabase の設定が無いときは、ログインせずに使ってもらう
-      say('いまはログインを使えません。「ゲストとして使ってみる」からノートを開けます（この端末の中だけに保存されます）。', 'error');
+      // Supabase の設定が無いとき (公開デモなど) は、ログインせずに使ってもらう
+      say('この版ではログインを使えません。「ゲストとして使ってみる」から始めてください（ノートはこの端末の中だけに保存されます）。', 'info');
       controls().forEach((el) => { el.disabled = true; });
-    } else if (await cloud.currentUser()) {
+      $('#guestLink').focus();
+    } else if (await userNow) {
       location.replace(NEXT); // すでにログイン中 (確認メールや Google から戻ってきたときも含む)
     }
 
